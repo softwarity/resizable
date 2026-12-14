@@ -1,28 +1,48 @@
 name: Create Tag/Release
-run-name: ${{ github.actor }} run build on ${{ github.repository }}
+run-name: ${{ github.actor }} release ${{ inputs.bump }} on ${{ github.repository }}
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump'
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
 jobs:
   create-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
+          # PAT (not GITHUB_TOKEN) so the pushed tag triggers tag.yml (npm publish).
           token: ${{ secrets.PAT_TOKEN }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
-      - run: git config user.name "$GITHUB_ACTOR"
-      - run: git config user.email ""
-      - name: Version, prepare next release notes, and push
+          node-version: '24'
+      # Everything below runs BEFORE release-flow: the tag is what triggers the
+      # npm publish, so nothing gets tagged that tag.yml could not ship.
+      - name: Verify NPM token is valid
         run: |
-          npm version patch
-          CURRENT_VERSION=$(node -p "require('./package.json').version")
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
-          NEXT_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-          sed -i "s/^# Release Notes$/# Release Notes\n\n## $NEXT_VERSION\n\n---/" RELEASE_NOTES.md
-          git add RELEASE_NOTES.md
-          git commit --amend --no-edit
-          git push --all
-          git push --tags
-
+          echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
+          npm whoami --registry https://registry.npmjs.org/
+      - name: Build and test before tagging
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+      # Bumps package.json, renames "## NEXT RELEASE" in RELEASE_NOTES.md to the
+      # new version, tags v<version>, publishes the GitHub Release from those
+      # notes and reopens an empty "## NEXT RELEASE".
+      - name: Release
+        uses: softwarity/release-flow@v1
+        with:
+          bump: ${{ inputs.bump }}

@@ -1,69 +1,60 @@
 {
   "name": "@softwarity/resizable",
-  "version": "4.0.0",
-  "author": "Softwarity",
-  "license": "Apache-2.0",
-  "description": "Native Web Components for creating resizable panel layouts with glued handles at intersections",
+  "version": "0.0.0",
+  "description": "A Web Component that splits an area into resizable cells: drag a whole line or a single segment, segments snap when they line up, cells split and merge.",
+  "type": "module",
+  "main": "./dist/resizable.js",
+  "module": "./dist/resizable.js",
+  "unpkg": "./dist/resizable.js",
+  "jsdelivr": "./dist/resizable.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/resizable.js"
+    }
+  },
+  "files": [
+    "dist",
+    "types"
+  ],
+  "sideEffects": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && npm run build:types",
+    "build:types": "tsc -p tsconfig.json --emitDeclarationOnly --declaration --declarationDir types",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/softwarity/resizable.git"
   },
+  "bugs": {
+    "url": "https://github.com/softwarity/resizable/issues"
+  },
+  "homepage": "https://softwarity.github.io/resizable/",
+  "keywords": [
+    "resizable",
+    "grid",
+    "layout",
+    "split",
+    "panels",
+    "dashboard",
+    "snap",
+    "web-component",
+    "custom-element"
+  ],
+  "author": "Softwarity",
+  "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
   },
-  "keywords": [
-    "resizable",
-    "split",
-    "panels",
-    "layout",
-    "web-components",
-    "custom-elements",
-    "angular",
-    "react",
-    "vue",
-    "vanilla"
-  ],
-  "scripts": {
-    "ng": "ng",
-    "build": "ng build resizable",
-    "build:demo": "ng build demo",
-    "start:demo": "ng serve demo",
-    "cp:archway-ui": "cp -r dist/* ../../softwarity/archway/archway-ui/node_modules/@softwarity/resizable/",
-    "watch": "ng build resizable --watch --configuration development",
-    "test": "cross-env CHROME_BIN='/usr/bin/google-chrome' ng test",
-    "test:ci": "ng test --no-watch --browsers=ChromeHeadless"
-  },
-  "peerDependencies": {},
-  "dependencies": {
-    "tslib": "^2.6.2"
-  },
   "devDependencies": {
-    "@angular/animations": "^21.0.3",
-    "@angular/build": "^21.0.2",
-    "@angular/cdk": "^21.0.2",
-    "@angular/cli": "^21.0.2",
-    "@angular/common": "^21.0.3",
-    "@angular/compiler": "^21.0.3",
-    "@angular/compiler-cli": "^21.0.3",
-    "@angular/core": "^21.0.3",
-    "@angular/forms": "^21.0.3",
-    "@angular/material": "^21.0.2",
-    "@angular/platform-browser": "^21.0.3",
-    "@angular/platform-browser-dynamic": "^21.0.3",
-    "@angular/router": "^21.0.3",
-    "@softwarity/resizable": "file:dist",
-    "@types/jasmine": "~4.6.0",
-    "jasmine-core": "~4.6.0",
-    "karma": "~6.4.2",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.1",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.1.0",
-    "ng-packagr": "^21.0.0",
-    "rxjs": "~7.8.1",
-    "typescript": "~5.9.3"
-  },
-  "sideEffects": [
-    "./**/fesm2022/*.mjs"
-  ]
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  }
 }

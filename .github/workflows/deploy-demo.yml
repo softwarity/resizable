@@ -7,7 +7,6 @@ on:
       - main
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
   pages: write
@@ -24,35 +23,30 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
-      - name: Remove local resizable reference and install from npm
+      # The demo runs on the code of this commit, not on the version published to npm.
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare the demo
         run: |
-          npm remove @softwarity/resizable
-          npm i @softwarity/resizable
+          mkdir -p gh-pages
+          cp demo/index.html gh-pages/
+          cp dist/resizable.js gh-pages/
+          sed -i 's|\.\./src/index\.ts|./resizable.js|' gh-pages/index.html
+          grep -q './resizable.js' gh-pages/index.html
 
-      - name: Remove path mapping for demo
-        run: sed -i '/"paths"/,/}/d' projects/demo/tsconfig.app.json
+      - uses: actions/configure-pages@v6
 
-      - name: Build demo for GitHub Pages
-        run: npm run build:demo -- --base-href /resizable/
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
-          path: './dist/demo/browser'
+          path: './gh-pages'
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

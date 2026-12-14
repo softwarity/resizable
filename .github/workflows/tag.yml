@@ -5,16 +5,14 @@ on:
     tags:
       - '*'
 jobs:
-  publish-angular-lib:
+  publish-npm-package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
       - run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
       - run: npm ci
       - run: npm run build
-      - run: npm publish dist/
-
-
+      - run: npm publish --access public

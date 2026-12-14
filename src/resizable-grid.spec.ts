@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import './index';
+import type { ResizableGrid } from './resizable-grid';
+import type { ResizableLayout } from './layout';
+
+const LAYOUT: ResizableLayout = {
+  cells: [
+    { id: 'a', left: 0, top: 0, right: 60, bottom: 50, widget: 'chart' },
+    { id: 'b', left: 60, top: 0, right: 100, bottom: 50 },
+    { id: 'c', left: 0, top: 50, right: 30, bottom: 100 },
+    { id: 'd', left: 30, top: 50, right: 100, bottom: 100 },
+  ],
+};
+
+function mount(html: string): ResizableGrid {
+  document.body.innerHTML = html;
+  const grid = document.querySelector('resizable-grid')!;
+  // happy-dom lays nothing out: the grid gets a size of 1000 x 500.
+  const inner = grid.shadowRoot!.querySelector('.grid') as HTMLElement;
+  inner.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) });
+  return grid;
+}
+
+const handles = (grid: ResizableGrid) => [...grid.shadowRoot!.querySelectorAll<HTMLElement>('.handle')];
+const handle = (grid: ResizableGrid, key: string) => handles(grid).find(h => h.dataset['key'] === key)!;
+const edges = (grid: ResizableGrid) => grid.layout.cells.map(c => `${c.id}:${c.left},${c.top},${c.right},${c.bottom}`);
+
+function pointer(target: HTMLElement, type: string, clientX: number, clientY: number, init: PointerEventInit = {}) {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, pointerId: 1, isPrimary: true, button: 0, clientX, clientY, pointerType: 'mouse', ...init }));
+}
+
+describe('resizable-grid', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  it('makes equal columns of its children without a layout, as they come', async () => {
+    const grid = mount('<resizable-grid><div slot="left"></div><div slot="right"></div></resizable-grid>');
+    await new Promise(resolve => setTimeout(resolve));
+    expect(edges(grid)).toEqual(['left:0,0,50,100', 'right:50,0,100,100']);
+    expect(handles(grid).length).toBe(1);
+    const third = document.createElement('div');
+    third.slot = 'third';
+    grid.append(third);
+    await new Promise(resolve => setTimeout(resolve));
+    expect(grid.layout.cells.map(c => c.id)).toEqual(['left', 'right', 'third']);
+  });
+
+  it('loads a layout from its attribute, extra properties included', () => {
+    const grid = mount(`<resizable-grid layout='${JSON.stringify(LAYOUT)}'></resizable-grid>`);
+    expect(grid.layout).toEqual(LAYOUT);
+    expect(handles(grid).map(h => h.dataset['key']).sort()).toEqual([
+      'horizontal:a,b|c,d', 'vertical:a|b', 'vertical:c|d',
+    ]);
+    const separator = handle(grid, 'vertical:a|b');
+    expect(separator.getAttribute('role')).toBe('separator');
+    expect(separator.getAttribute('aria-valuenow')).toBe('60');
+  });
+
+  it('refuses a layout that leaves a hole', () => {
+    const grid = mount('<resizable-grid></resizable-grid>');
+    expect(() => (grid.layout = { cells: [{ id: 'a', left: 0, top: 0, right: 50, bottom: 100 }] })).toThrow(/uncovered/);
+  });
+
+  it('drags a segment until it snaps on the one it meets, then the line moves as one', () => {
+    const grid = mount('<resizable-grid></resizable-grid>');
+    grid.layout = LAYOUT;
+    const changes: ResizableLayout[] = [];
+    grid.addEventListener('layout-change', e => changes.push(e.detail));
+
+    // a|b from 600px to 310px: within 12px of c|d at 300px, it snaps.
+    const top = handle(grid, 'vertical:a|b');
+    pointer(top, 'pointerdown', 600, 100);
+    pointer(top, 'pointermove', 450, 100);
+    pointer(top, 'pointermove', 310, 100);
+    pointer(top, 'pointerup', 310, 100);
+    expect(edges(grid)).toEqual(['a:0,0,30,50', 'b:30,0,100,50', 'c:0,50,30,100', 'd:30,50,100,100']);
+    expect(changes.length).toBe(1);
+
+    // Now one line: dragging its top segment moves the bottom one too.
+    const line = handle(grid, 'vertical:a|b');
+    pointer(line, 'pointerdown', 300, 100);
+    pointer(line, 'pointermove', 400, 100);
+    pointer(line, 'pointerup', 400, 100);
+    expect(edges(grid)).toEqual(['a:0,0,40,50', 'b:40,0,100,50', 'c:0,50,40,100', 'd:40,50,100,100']);
+
+    // Alt: the bottom segment alone.
+    const bottom = handle(grid, 'vertical:c|d');
+    pointer(bottom, 'pointerdown', 400, 400, { altKey: true });
+    pointer(bottom, 'pointermove', 500, 400, { altKey: true });
+    pointer(bottom, 'pointerup', 500, 400, { altKey: true });
+    expect(edges(grid)).toEqual(['a:0,0,40,50', 'b:40,0,100,50', 'c:0,50,50,100', 'd:50,50,100,100']);
+  });
+
+  it('keeps cells at their minimum size while dragging', () => {
+    const grid = mount('<resizable-grid min-cell-size="100"></resizable-grid>');
+    grid.layout = LAYOUT;
+    const top = handle(grid, 'vertical:a|b');
+    pointer(top, 'pointerdown', 600, 100);
+    pointer(top, 'pointermove', 990, 100);
+    pointer(top, 'pointerup', 990, 100);
+    expect(grid.layout.cells[0].right).toBe(90);
+  });
+
+  it('moves a line with the keyboard', () => {
+    const grid = mount('<resizable-grid step="2"></resizable-grid>');
+    grid.layout = LAYOUT;
+    let changes = 0;
+    grid.addEventListener('layout-change', () => changes++);
+    const top = handle(grid, 'vertical:a|b');
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(grid.layout.cells[0].right).toBe(58);
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    expect(grid.layout.cells[0].right).toBe(38);
+    // Up and down do nothing on a vertical line.
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(changes).toBe(2);
+  });
+
+  it('splits and removes cells from their tools', () => {
+    const grid = mount('<resizable-grid editable></resizable-grid>');
+    grid.layout = LAYOUT;
+    const events: string[] = [];
+    grid.addEventListener('cell-add', e => events.push(`add ${e.detail.id} from ${e.detail.from} ${e.detail.axis}`));
+    grid.addEventListener('cell-remove', e => events.push(`remove ${e.detail.id}`));
+    grid.addEventListener('layout-change', () => events.push('change'));
+    const tool = (id: string, action: string) =>
+      grid.shadowRoot!.querySelector<HTMLButtonElement>(`.cell[data-id="${id}"] button[data-action="${action}"]`)!;
+
+    tool('b', 'horizontal').click();
+    expect(edges(grid)).toContain('b:60,0,100,25');
+    expect(edges(grid)).toContain('cell-5:60,25,100,50');
+    tool('cell-5', 'remove').click();
+    expect(grid.layout.cells.length).toBe(4);
+    expect(events).toEqual(['add cell-5 from b horizontal', 'change', 'remove cell-5', 'change']);
+  });
+
+  it('names new cells with createCellId', () => {
+    const grid = mount('<resizable-grid></resizable-grid>');
+    grid.createCellId = existing => `w${existing.length}`;
+    expect(grid.splitCell('cell-1', 'vertical')).toBe('w1');
+    expect(grid.splitCell('nope', 'vertical')).toBeNull();
+  });
+
+  it('marks an empty cell, until content comes in its slot', async () => {
+    const grid = mount('<resizable-grid editable><div slot="cell-1">content</div></resizable-grid>');
+    const id = grid.splitCell('cell-1', 'vertical')!;
+    const cell = (name: string) => grid.shadowRoot!.querySelector(`.cell[data-id="${name}"]`)!;
+    expect(cell(id).classList.contains('empty')).toBe(true);
+    expect(cell('cell-1').classList.contains('empty')).toBe(false);
+    const content = document.createElement('div');
+    content.slot = id;
+    grid.append(content);
+    await new Promise(resolve => setTimeout(resolve));
+    expect(cell(id).classList.contains('empty')).toBe(false);
+  });
+});

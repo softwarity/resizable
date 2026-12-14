@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>@softwarity/resizable</title>
+  <meta name="description" content="A Web Component that splits an area into resizable cells: drag a whole line or a single segment, segments snap when they line up, cells split and merge. Made for dashboards.">
+  <link rel="icon" type="image/svg+xml" href="https://www.softwarity.io/img/softwarity.svg">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/@softwarity/interactive-code/themes/catppuccin.css">
+  <style>
+    html.dark { color-scheme: dark; }
+    html:not(.dark) { color-scheme: light; }
+
+    :root {
+      --bg-page: light-dark(linear-gradient(135deg, #eef2f7 0%, #e3e9f2 100%), linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%));
+      --bg-primary: light-dark(#ffffff, #161b22);
+      --bg-secondary: light-dark(#f3f5f8, #21262d);
+      --bg-widget: light-dark(#ffffff, #1c2129);
+      --text-primary: light-dark(#1f2328, #e6edf3);
+      --text-secondary: light-dark(#424a53, #c9d1d9);
+      --text-muted: light-dark(#6e7781, #8b949e);
+      --accent-blue: light-dark(#0969da, #58a6ff);
+      --accent-green: light-dark(#1a7f37, #3fb950);
+      --accent-red: light-dark(#cf222e, #f85149);
+      --accent-purple: light-dark(#8250df, #a371f7);
+      --border-color: light-dark(#d0d7de, #30363d);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: var(--bg-page);
+      background-attachment: fixed;
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    a { color: var(--accent-blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    code {
+      font-family: 'SF Mono', Consolas, 'Courier New', monospace;
+      background-color: var(--bg-secondary);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.88em;
+      color: var(--accent-blue);
+    }
+
+    kbd {
+      font-family: 'SF Mono', Consolas, monospace;
+      font-size: 0.8em;
+      padding: 1px 6px;
+      border: 1px solid var(--border-color);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+    }
+
+    .main-content { padding: 24px; display: flex; justify-content: center; }
+
+    .card-container {
+      width: 100%;
+      max-width: 1280px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
+    .header-left { display: flex; align-items: center; gap: 16px; }
+    .logo-link { display: flex; }
+    .logo { height: 48px; width: auto; }
+    .title-block h1 { font-size: 1.8rem; font-weight: 600; margin: 0; }
+    .badges { display: flex; gap: 8px; margin-top: 4px; }
+    .badges img { height: 20px; }
+    .nav-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+    .nav-button {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      transition: all 0.2s;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .nav-button:hover { border-color: var(--accent-blue); color: var(--text-primary); text-decoration: none; }
+    .github-icon { width: 18px; height: 18px; }
+    .material-icons { font-size: 18px; width: 18px; height: 18px; }
+
+    .description { color: var(--text-secondary); margin: 0 0 24px; padding-bottom: 24px; border-bottom: 1px solid var(--border-color); }
+
+    h2 { font-size: 1.3rem; font-weight: 600; margin: 40px 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color); }
+    h3 { font-size: 1.05rem; font-weight: 600; margin: 24px 0 8px; }
+    section > p, .doc-section p { color: var(--text-secondary); margin: 0 0 12px; }
+    ul.feature-list { color: var(--text-secondary); margin: 0 0 16px; padding-left: 24px; }
+    ul.feature-list li { margin-bottom: 6px; }
+
+    interactive-code { display: block; margin: 12px 0; }
+
+    /* ---------------------------------------------------------- the dashboard */
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+    .toolbar .spacer { flex: 1; }
+    .toolbar .log { font-size: 0.85rem; color: var(--text-muted); font-family: 'SF Mono', Consolas, monospace; }
+    .toolbar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 0.9rem; cursor: pointer; }
+
+    #dashboard {
+      height: 600px;
+      padding: 0;
+      border-radius: 12px;
+      --resizable-cell-radius: 10px;
+    }
+
+    .widget {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-widget);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .widget header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px;
+      font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+    .widget header .material-icons { font-size: 16px; color: var(--accent-blue); }
+    .widget header select {
+      margin-left: auto; font: inherit; font-size: 0.75rem; text-transform: none;
+      color: var(--text-secondary); background: transparent; border: 1px solid transparent; border-radius: 4px;
+      display: none;
+    }
+    .editing .widget:hover header select, .editing .widget header select:focus { display: block; }
+    .widget header select:hover { border-color: var(--border-color); }
+    .widget .body { flex: 1; min-height: 0; padding: 12px; overflow: auto; position: relative; }
+
+    .kpi { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+    .kpi .value { font-size: clamp(1.4rem, 3vw, 2.2rem); font-weight: 600; line-height: 1.1; color: var(--text-primary); }
+    .kpi .delta { font-size: 0.85rem; }
+    .kpi .delta.up { color: var(--accent-green); }
+    .kpi .delta.down { color: var(--accent-red); }
+
+    .chart svg { width: 100%; height: 100%; display: block; }
+
+    .bars { display: flex; align-items: flex-end; gap: 6%; height: 100%; padding-top: 8px; }
+    .bars div { flex: 1; border-radius: 4px 4px 0 0; background: var(--accent-purple); opacity: 0.85; min-height: 4px; }
+
+    .table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .table td, .table th { padding: 6px 8px; border-bottom: 1px solid var(--border-color); text-align: left; white-space: nowrap; }
+    .table th { color: var(--text-muted); font-weight: 600; }
+    .table td:last-child, .table th:last-child { text-align: right; }
+
+    .notes { width: 100%; height: 100%; resize: none; border: 0; outline: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.9rem; }
+
+    .page { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+    .clock { display: grid; place-items: center; height: 100%; font-size: clamp(1.4rem, 4vw, 2.6rem); font-variant-numeric: tabular-nums; font-weight: 300; }
+
+    .picker { display: flex; flex-wrap: wrap; gap: 8px; align-content: center; justify-content: center; height: 100%; }
+    .picker p { width: 100%; text-align: center; margin: 0 0 4px; color: var(--text-muted); font-size: 0.85rem; }
+    .picker button {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-radius: 6px; cursor: pointer;
+      border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font: inherit; font-size: 0.85rem;
+    }
+    .picker button:hover { border-color: var(--accent-blue); color: var(--text-primary); }
+
+    pre.json {
+      margin: 0; padding: 12px 16px; max-height: 320px; overflow: auto;
+      background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px;
+      font: 0.8rem/1.5 'SF Mono', Consolas, monospace; color: var(--text-secondary);
+    }
+
+    .gestures { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+    .gesture { padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); }
+    .gesture strong { display: block; margin-bottom: 4px; }
+    .gesture span { color: var(--text-secondary); font-size: 0.9rem; }
+
+    .api-table-wrapper { overflow-x: auto; margin-bottom: 16px; }
+    .api-table { width: 100%; border-collapse: collapse; background-color: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; font-size: 0.92rem; }
+    .api-table th, .api-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+    .api-table th { background-color: rgba(0, 0, 0, 0.08); font-weight: 600; }
+    .api-table td { color: var(--text-secondary); }
+    .api-table tr:last-child td { border-bottom: none; }
+
+    .card-footer { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-muted); font-size: 14px; }
+    .card-footer a { color: var(--text-muted); }
+    .footer-logo { height: 20px; width: auto; }
+
+    @media (max-width: 720px) {
+      .main-content { padding: 8px; }
+      .card-container { padding: 1rem; }
+      #dashboard { height: 720px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="main-content">
+    <div class="card-container">
+      <header class="card-header">
+        <div class="header-left">
+          <a href="https://www.softwarity.io/" target="_blank" class="logo-link">
+            <img src="https://www.softwarity.io/img/softwarity.svg" alt="Softwarity" class="logo">
+          </a>
+          <div class="title-block">
+            <h1>@softwarity/resizable</h1>
+            <div class="badges">
+              <img src="https://img.shields.io/npm/v/@softwarity/resizable.svg" alt="npm version">
+              <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="license">
+            </div>
+          </div>
+        </div>
+        <nav class="nav-links">
+          <button type="button" class="nav-button" id="scheme" aria-label="Switch between dark and light">
+            <span class="material-icons">contrast</span>
+          </button>
+          <a href="https://github.com/softwarity/resizable#readme" target="_blank" class="nav-button">
+            <span class="material-icons">menu_book</span>
+            Documentation
+          </a>
+          <a href="https://github.com/softwarity/resizable" target="_blank" class="nav-button">
+            <svg class="github-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+            GitHub
+          </a>
+          <a href="https://www.softwarity.io/" target="_blank" class="nav-button">
+            <span class="material-icons">public</span>
+            Softwarity
+          </a>
+          <softwarity-projects></softwarity-projects>
+        </nav>
+      </header>
+
+      <p class="description">
+        A Web Component that splits an area into resizable cells, for dashboards and editors.
+        Drag a line to resize every cell along it, or a single segment of it; segments that line up snap into one line.
+        Cells split and merge, and the layout saves and loads as JSON. No dependency, any framework.
+      </p>
+
+      <!-- ====================================================== dashboard -->
+      <section>
+        <h2>A dashboard</h2>
+        <p>
+          Drag a line between two widgets. Hold <kbd>Alt</kbd> (or press and hold on a touch screen) to move one segment alone.
+          In edit mode, each cell has its tools: split it, side by side or one above the other, or remove it.
+          Pick a widget for a new cell; save the dashboard, change it, load it back.
+        </p>
+
+        <div class="toolbar">
+          <label><input type="checkbox" id="edit" checked> Edit mode</label>
+          <span class="spacer"></span>
+          <span class="log" id="log" aria-live="polite"></span>
+          <button type="button" class="nav-button" id="save"><span class="material-icons">save</span>Save</button>
+          <button type="button" class="nav-button" id="load"><span class="material-icons">restore</span>Load</button>
+          <button type="button" class="nav-button" id="reset"><span class="material-icons">dashboard</span>Reset</button>
+        </div>
+
+        <resizable-grid id="dashboard" class="editing" editable></resizable-grid>
+
+        <h3>Its layout, live</h3>
+        <p>What <code>grid.layout</code> gives, and what <code>Save</code> keeps in <code>localStorage</code>: the edges of each cell in percent, and the widget each one shows.</p>
+        <pre class="json" id="json"></pre>
+      </section>
+
+      <!-- ====================================================== gestures -->
+      <section>
+        <h2>Gestures</h2>
+        <div class="gestures">
+          <div class="gesture"><strong>Drag a line</strong><span>Every segment aligned with it, end to end, moves along: all the cells on both sides resize.</span></div>
+          <div class="gesture"><strong><kbd>Alt</kbd> + drag, or a long press</strong><span>The segment alone: it leaves its line, the line breaks at its crossings.</span></div>
+          <div class="gesture"><strong>Snap</strong><span>Bring a segment close to the one it meets end to end: it lines up and they become one line again.</span></div>
+          <div class="gesture"><strong>Keyboard</strong><span><kbd>Tab</kbd> to a line, arrows to move it (<kbd>Shift</kbd>: by 10), <kbd>Alt</kbd> + arrows for the segment alone, <kbd>Home</kbd> / <kbd>End</kbd> to its bounds.</span></div>
+        </div>
+        <p>
+          A segment is the smallest piece of a line that can move alone: every cell touching it, on either side, lies along it.
+          Where a perpendicular line only meets it from one side (a T), the cells overlap the junction and the line moves as a whole.
+        </p>
+      </section>
+
+      <!-- ====================================================== usage -->
+      <section>
+        <h2>Usage</h2>
+        <p>Each child goes in the cell named by its <code>slot</code>. Without a layout, the children make equal columns. Click the values to change the dashboard above.</p>
+        <interactive-code language="html" show-copy>
+          <textarea><script type="module" src="https://unpkg.com/@softwarity/resizable"></script>
+
+<resizable-grid ${editable} snap="${snap}" min-cell-size="${minCellSize}" step="${step}"
+  layout='{"cells": [
+    { "id": "chart", "left": 0,  "top": 0,  "right": 60,  "bottom": 100 },
+    { "id": "kpi",   "left": 60, "top": 0,  "right": 100, "bottom": 40 },
+    { "id": "notes", "left": 60, "top": 40, "right": 100, "bottom": 100 }
+  ]}'>
+  <my-chart slot="chart"></my-chart>
+  <my-kpi slot="kpi"></my-kpi>
+  <textarea slot="notes"></textarea>
+</resizable-grid></textarea>
+          <code-binding key="editable" type="attribute" value="true" onchange="dashboard.toggleAttribute('editable', !!e.detail); edit.checked = !!e.detail; dashboard.classList.toggle('editing', !!e.detail)"></code-binding>
+          <code-binding key="snap" type="number" value="12" min="0" max="40" onchange="dashboard.snap = e.detail"></code-binding>
+          <code-binding key="minCellSize" type="number" value="48" min="16" max="160" step="8" onchange="dashboard.minCellSize = e.detail"></code-binding>
+          <code-binding key="step" type="number" value="1" min="0.5" max="10" step="0.5" onchange="dashboard.step = e.detail"></code-binding>
+        </interactive-code>
+
+        <h3>Save and load</h3>
+        <p>The layout is plain JSON. Any other property of a cell (here <code>widget</code>) is kept: the dashboard knows what to show again.</p>
+        <interactive-code language="typescript" show-copy>
+          <textarea>import '@softwarity/resizable';
+
+const grid = document.querySelector('resizable-grid')!;
+
+// Save on every change made by the user
+grid.addEventListener('layout-change', event => {
+  localStorage.setItem('dashboard', JSON.stringify(event.detail));
+});
+
+// Load
+const saved = localStorage.getItem('dashboard');
+if (saved) {
+  grid.layout = JSON.parse(saved);
+}
+
+// A split made a new cell: give it something to show
+grid.addEventListener('cell-add', event => {
+  const widget = document.createElement('my-widget-picker');
+  widget.slot = event.detail.id;
+  grid.append(widget);
+});
+
+// A cell was removed: drop its content
+grid.addEventListener('cell-remove', event => {
+  grid.querySelector(`[slot="\${event.detail.id}"]`)?.remove();
+});</textarea>
+        </interactive-code>
+
+        <h3>In Angular</h3>
+        <interactive-code language="typescript" show-copy>
+          <textarea>import { Component, CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+import '@softwarity/resizable';
+import type { ResizableLayout } from '@softwarity/resizable';
+
+@Component({
+  selector: 'app-dashboard',
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <resizable-grid [layout]="layout()" (layout-change)="save($event.detail)" editable>
+      @for (cell of layout().cells; track cell.id) {
+        <app-widget [slot]="cell.id" [type]="cell['widget']" />
+      }
+    </resizable-grid>
+  `,
+})
+export class Dashboard {
+  readonly layout = signal<ResizableLayout>(JSON.parse(localStorage.getItem('dashboard') ?? 'null') ?? DEFAULT_LAYOUT);
+
+  save(layout: ResizableLayout) {
+    localStorage.setItem('dashboard', JSON.stringify(layout));
+  }
+}</textarea>
+        </interactive-code>
+
+        <h3>Theming</h3>
+        <interactive-code language="scss" show-copy>
+          <textarea>resizable-grid {
+  --resizable-gutter: ${gutter}px;
+  --resizable-active-color: ${active};
+  --resizable-cell-radius: ${radius}px;
+}</textarea>
+          <code-binding key="gutter" type="number" value="8" min="2" max="24" onchange="dashboard.style.setProperty('--resizable-gutter', e.detail + 'px')"></code-binding>
+          <code-binding key="active" type="color" value="#58a6ff" onchange="dashboard.style.setProperty('--resizable-active-color', e.detail)"></code-binding>
+          <code-binding key="radius" type="number" value="10" min="0" max="24" onchange="dashboard.style.setProperty('--resizable-cell-radius', e.detail + 'px')"></code-binding>
+        </interactive-code>
+      </section>
+
+      <!-- ====================================================== API -->
+      <section>
+        <h2>API</h2>
+
+        <h3>Attributes and properties</h3>
+        <div class="api-table-wrapper">
+          <table class="api-table">
+            <thead><tr><th>Attribute</th><th>Property</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>layout</code></td><td><code>layout</code></td><td>equal columns</td><td>The cells, their edges in percent (0 to 100), as JSON in the attribute, as an object in the property. Reading the property gives a copy; setting it loads a layout. Other properties of a cell are kept.</td></tr>
+              <tr><td><code>editable</code></td><td><code>editable</code></td><td><code>false</code></td><td>Shows the tools of the hovered cell: split side by side, one above the other, remove.</td></tr>
+              <tr><td><code>snap</code></td><td><code>snap</code></td><td><code>12</code></td><td>Distance in pixels at which a segment snaps onto the one it lines up with; <code>0</code> turns it off.</td></tr>
+              <tr><td><code>min-cell-size</code></td><td><code>minCellSize</code></td><td><code>48</code></td><td>Smallest width or height of a cell, in pixels.</td></tr>
+              <tr><td><code>step</code></td><td><code>step</code></td><td><code>1</code></td><td>Keyboard step in percent; <kbd>Shift</kbd> moves ten times more.</td></tr>
+              <tr><td></td><td><code>createCellId</code></td><td><code>cell-N</code></td><td>Function giving the id of a cell created by a split.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Methods</h3>
+        <div class="api-table-wrapper">
+          <table class="api-table">
+            <thead><tr><th>Method</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>splitCell(id, axis)</code></td><td>Splits a cell in two: <code>'vertical'</code> side by side, <code>'horizontal'</code> one above the other. Returns the id of the new cell.</td></tr>
+              <tr><td><code>removeCell(id)</code></td><td>Removes a cell, its neighbours on one side taking its room. Returns <code>false</code> when no side can (the tool is then hidden).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Events</h3>
+        <div class="api-table-wrapper">
+          <table class="api-table">
+            <thead><tr><th>Event</th><th>Detail</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>layout-change</code></td><td><code>ResizableLayout</code></td><td>The user changed the layout: a drag ended, a key moved a line, a cell was split or removed. Not sent when the layout is set by code.</td></tr>
+              <tr><td><code>cell-add</code></td><td><code>{ id, from, axis }</code></td><td>A split made the cell <code>id</code> out of <code>from</code>.</td></tr>
+              <tr><td><code>cell-remove</code></td><td><code>{ id }</code></td><td>The cell <code>id</code> was removed; its content stays in the page, unassigned.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>CSS custom properties</h3>
+        <div class="api-table-wrapper">
+          <table class="api-table">
+            <thead><tr><th>Property</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>--resizable-gutter</code></td><td><code>8px</code></td><td>Space between cells, where the lines are.</td></tr>
+              <tr><td><code>--resizable-line-color</code></td><td>10% black / 12% white</td><td>The line in the gutter.</td></tr>
+              <tr><td><code>--resizable-grip-color</code></td><td>30% black / 34% white</td><td>The grip in the middle of each segment.</td></tr>
+              <tr><td><code>--resizable-active-color</code></td><td><code>#2563eb</code> / <code>#60a5fa</code></td><td>The line hovered, focused or dragged, and its joints.</td></tr>
+              <tr><td><code>--resizable-cell-radius</code></td><td><code>0</code></td><td>Corner radius of the cells.</td></tr>
+              <tr><td><code>--resizable-cell-background</code></td><td><code>transparent</code></td><td>Background of the cells.</td></tr>
+              <tr><td><code>--resizable-tools-background</code>, <code>--resizable-tools-color</code></td><td>white / dark gray</td><td>The edit tools of a cell.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Light and dark follow <code>color-scheme</code>. Parts: <code>grid</code>, <code>cell</code>, <code>handle</code>, <code>grip</code>, <code>joint</code>, <code>tools</code>, <code>placeholder</code>.</p>
+      </section>
+
+      <footer class="card-footer">
+        <img src="https://www.softwarity.io/img/softwarity.svg" alt="" class="footer-logo">
+        <a href="https://www.softwarity.io/" target="_blank">Softwarity</a>
+      </footer>
+    </div>
+  </main>
+
+  <script type="module" src="../src/index.ts"></script>
+  <script type="module" src="https://unpkg.com/@softwarity/interactive-code"></script>
+  <script type="module" src="https://unpkg.com/@softwarity/projects"></script>
+  <script type="module">
+    const dashboard = document.getElementById('dashboard');
+    const edit = document.getElementById('edit');
+    window.dashboard = dashboard;
+    window.edit = edit;
+    const STORAGE = 'resizable-demo-dashboard';
+
+    const DEFAULT_LAYOUT = {
+      cells: [
+        { id: 'visitors', left: 0, top: 0, right: 25, bottom: 20, widget: 'kpi' },
+        { id: 'revenue', left: 25, top: 0, right: 50, bottom: 20, widget: 'kpi' },
+        { id: 'orders', left: 50, top: 0, right: 75, bottom: 20, widget: 'kpi' },
+        { id: 'clock', left: 75, top: 0, right: 100, bottom: 20, widget: 'clock' },
+        { id: 'traffic', left: 0, top: 20, right: 62, bottom: 62, widget: 'chart' },
+        { id: 'sales', left: 62, top: 20, right: 100, bottom: 62, widget: 'bars' },
+        { id: 'top', left: 0, top: 62, right: 40, bottom: 100, widget: 'table' },
+        { id: 'page', left: 40, top: 62, right: 70, bottom: 100, widget: 'page' },
+        { id: 'notes', left: 70, top: 62, right: 100, bottom: 100, widget: 'notes' },
+      ],
+    };
+
+    const KPIS = {
+      visitors: ['12,480', '+8.2%', true],
+      revenue: ['€48.2k', '+3.1%', true],
+      orders: ['1,294', '−1.4%', false],
+    };
+
+    const WIDGETS = {
+      kpi: { label: 'Figure', icon: 'trending_up', render: (body, cell) => {
+        const [value, delta, up] = KPIS[cell.id] ?? ['327', '+0.6%', true];
+        body.innerHTML = `<div class="kpi"><div class="value"></div><div class="delta ${up ? 'up' : 'down'}"></div></div>`;
+        body.querySelector('.value').textContent = value;
+        body.querySelector('.delta').textContent = `${delta} this week`;
+      } },
+      chart: { label: 'Chart', icon: 'show_chart', render: body => {
+        const points = [32, 40, 36, 52, 48, 60, 58, 72, 66, 80, 76, 88];
+        const path = points.map((y, i) => `${(i * 100) / (points.length - 1)},${100 - y}`).join(' ');
+        body.classList.add('chart');
+        body.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polygon points="0,100 ${path} 100,100" fill="var(--accent-blue)" opacity="0.15"/>
+          <polyline points="${path}" fill="none" stroke="var(--accent-blue)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+      } },
+      bars: { label: 'Bars', icon: 'bar_chart', render: body => {
+        body.innerHTML = `<div class="bars">${[45, 70, 55, 90, 65, 80, 50].map(h => `<div style="height:${h}%"></div>`).join('')}</div>`;
+      } },
+      table: { label: 'Table', icon: 'table_rows', render: body => {
+        const rows = [['/pricing', '3,204'], ['/docs/getting-started', '2,871'], ['/blog/dashboards', '1,930'], ['/', '1,512'], ['/changelog', '988']];
+        body.innerHTML = `<table class="table"><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody>${rows.map(([p, v]) => `<tr><td>${p}</td><td>${v}</td></tr>`).join('')}</tbody></table>`;
+      } },
+      page: { label: 'Page (iframe)', icon: 'web', render: body => {
+        const frame = document.createElement('iframe');
+        frame.className = 'page';
+        frame.title = 'An embedded page';
+        frame.srcdoc = `<body style="margin:0;font:14px system-ui;display:grid;place-items:center;height:100vh;background:#0f3460;color:#e6edf3;text-align:center;padding:12px;box-sizing:border-box">
+          <div>An iframe.<br><small style="opacity:.7">Dragging a line over it keeps working.</small></div></body>`;
+        body.append(frame);
+      } },
+      notes: { label: 'Notes', icon: 'sticky_note_2', render: body => {
+        body.innerHTML = '<textarea class="notes" aria-label="Notes">Drag the line under the figures.\nAlt + drag the vertical under "Sales": it leaves its line.\nBring it back: it snaps.</textarea>';
+      } },
+      clock: { label: 'Clock', icon: 'schedule', render: body => {
+        body.innerHTML = '<div class="clock"></div>';
+        const tick = () => (body.firstChild.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        tick();
+        const timer = setInterval(() => body.isConnected ? tick() : clearInterval(timer), 1000);
+      } },
+    };
+
+    function title(cell) {
+      return cell.title ?? (cell.widget ? cell.id.replace(/-/g, ' ') : 'New cell');
+    }
+
+    function build(cell) {
+      const widget = document.createElement('article');
+      widget.className = 'widget';
+      widget.slot = cell.id;
+      widget.dataset.widget = cell.widget ?? '';
+      const type = WIDGETS[cell.widget];
+      widget.innerHTML = `<header><span class="material-icons"></span><span class="name"></span><select aria-label="Widget"></select></header><div class="body"></div>`;
+      widget.querySelector('.material-icons').textContent = type?.icon ?? 'add_box';
+      widget.querySelector('.name').textContent = title(cell);
+      const select = widget.querySelector('select');
+      select.innerHTML = `<option value="">Change…</option>` + Object.entries(WIDGETS).map(([k, w]) => `<option value="${k}">${w.label}</option>`).join('');
+      select.addEventListener('change', () => select.value && setWidget(cell.id, select.value));
+      const body = widget.querySelector('.body');
+      if (type) {
+        type.render(body, cell);
+      } else {
+        body.innerHTML = `<div class="picker"><p>What goes here?</p>${Object.entries(WIDGETS).map(([k, w]) => `<button type="button" data-widget="${k}"><span class="material-icons">${w.icon}</span>${w.label}</button>`).join('')}</div>`;
+        body.addEventListener('click', event => {
+          const button = event.target.closest('button[data-widget]');
+          if (button) setWidget(cell.id, button.dataset.widget);
+        });
+      }
+      return widget;
+    }
+
+    /** One child per cell, showing its widget. */
+    function sync() {
+      const layout = dashboard.layout;
+      const ids = new Set(layout.cells.map(c => c.id));
+      for (const child of [...dashboard.children]) {
+        if (!ids.has(child.slot)) child.remove();
+      }
+      for (const cell of layout.cells) {
+        const current = [...dashboard.children].find(child => child.slot === cell.id);
+        if (!current || current.dataset.widget !== (cell.widget ?? '')) {
+          current?.remove();
+          dashboard.append(build(cell));
+        }
+      }
+      showJson(layout);
+    }
+
+    function setWidget(id, widget) {
+      const layout = dashboard.layout;
+      const cell = layout.cells.find(c => c.id === id);
+      cell.widget = widget;
+      cell.title ??= WIDGETS[widget].label;
+      dashboard.layout = layout;
+      sync();
+    }
+
+    function showJson(layout) {
+      const r = v => Math.round(v * 100) / 100;
+      document.getElementById('json').textContent = '{\n  "cells": [\n' + layout.cells.map(c => {
+        const { id, left, top, right, bottom, ...rest } = c;
+        return '    ' + JSON.stringify({ id, left: r(left), top: r(top), right: r(right), bottom: r(bottom), ...rest });
+      }).join(',\n') + '\n  ]\n}';
+    }
+
+    function log(text) {
+      const el = document.getElementById('log');
+      el.textContent = text;
+    }
+
+    dashboard.layout = DEFAULT_LAYOUT;
+    sync();
+
+    dashboard.addEventListener('layout-change', event => { showJson(event.detail); log('layout-change'); });
+    dashboard.addEventListener('cell-add', event => { sync(); log(`cell-add: ${event.detail.id} (from ${event.detail.from})`); });
+    dashboard.addEventListener('cell-remove', event => { sync(); log(`cell-remove: ${event.detail.id}`); });
+
+    edit.addEventListener('change', () => {
+      dashboard.editable = edit.checked;
+      dashboard.classList.toggle('editing', edit.checked);
+    });
+    document.getElementById('save').addEventListener('click', () => {
+      localStorage.setItem(STORAGE, JSON.stringify(dashboard.layout));
+      log('saved');
+    });
+    document.getElementById('load').addEventListener('click', () => {
+      const saved = localStorage.getItem(STORAGE);
+      if (!saved) { log('nothing saved yet'); return; }
+      dashboard.layout = JSON.parse(saved);
+      sync();
+      log('loaded');
+    });
+    document.getElementById('reset').addEventListener('click', () => {
+      dashboard.layout = DEFAULT_LAYOUT;
+      sync();
+      log('reset');
+    });
+    document.getElementById('scheme').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+  </script>
+</body>
+</html>
