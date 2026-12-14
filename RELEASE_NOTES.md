@@ -2,6 +2,10 @@
 
 ## NEXT RELEASE
 
+---
+
+## 1.0.0
+
 ### Features
 
 - **`<resizable-grid>`**: a Web Component that splits an area into resizable cells, without dependency.
