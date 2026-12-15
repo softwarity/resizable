@@ -2,6 +2,10 @@
 
 ## NEXT RELEASE
 
+---
+
+## 1.1.0
+
 ### Features
 
 - **`maximized`** (attribute and property): shows one cell alone, over the whole grid. The other cells stay in place, hidden: nothing moves in the DOM, so an iframe does not reload and a widget keeps its state. The lines do not move meanwhile; an id that names no cell shows the grid as usual.

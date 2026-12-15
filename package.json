@@ -1,6 +1,6 @@
 {
   "name": "@softwarity/resizable",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A Web Component that splits an area into resizable cells: drag a whole line or a single segment, segments snap when they line up, cells split and merge.",
   "type": "module",
   "main": "./dist/resizable.js",
