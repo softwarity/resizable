@@ -2,6 +2,11 @@
 
 ## NEXT RELEASE
 
+### Features
+
+- **`movable`**: drag a cell by its handle onto another, and they swap places, each keeping its content (nothing moves in the DOM, an iframe does not reload). The handles: a move tool in edit mode, and any element of the content marked `data-cell-handle`. Off by default.
+- **`swapCells(a, b)`**: the same, from code.
+
 ---
 
 ## 1.1.0

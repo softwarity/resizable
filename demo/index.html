@@ -143,6 +143,8 @@
       white-space: nowrap;
     }
     .widget header .material-icons { font-size: 16px; color: var(--accent-blue); }
+    /* The header moves the widget (data-cell-handle): no text selection, no scrolling on touch. */
+    #dashboard[movable] .widget header { cursor: grab; user-select: none; touch-action: none; }
     .widget header select {
       margin-left: auto; font: inherit; font-size: 0.75rem; text-transform: none;
       color: var(--text-secondary); background: transparent; border: 1px solid transparent; border-radius: 4px;
@@ -268,11 +270,13 @@
         <p>
           Drag a line between two widgets. Hold <kbd>Alt</kbd> (or press and hold on a touch screen) to move one segment alone.
           In edit mode, each cell has its tools: split it, side by side or one above the other, or remove it.
+          With <code>movable</code>, drag a widget by its header (or by the move tool) onto another: they swap places.
           Pick a widget for a new cell; save the dashboard, change it, load it back.
         </p>
 
         <div class="toolbar">
           <label><input type="checkbox" id="edit" checked> Edit mode</label>
+          <label><input type="checkbox" id="movable" checked> Movable</label>
           <span class="spacer"></span>
           <span class="log" id="log" aria-live="polite"></span>
           <button type="button" class="nav-button" id="save"><span class="material-icons">save</span>Save</button>
@@ -280,7 +284,7 @@
           <button type="button" class="nav-button" id="reset"><span class="material-icons">dashboard</span>Reset</button>
         </div>
 
-        <resizable-grid id="dashboard" class="editing" editable></resizable-grid>
+        <resizable-grid id="dashboard" class="editing" editable movable></resizable-grid>
 
         <h3>Its layout, live</h3>
         <p>What <code>grid.layout</code> gives, and what <code>Save</code> keeps in <code>localStorage</code>: the edges of each cell in percent, and the widget each one shows.</p>
@@ -406,6 +410,7 @@ export class Dashboard {
             <tbody>
               <tr><td><code>layout</code></td><td><code>layout</code></td><td>equal columns</td><td>The cells, their edges in percent (0 to 100), as JSON in the attribute, as an object in the property. Reading the property gives a copy; setting it loads a layout. Other properties of a cell are kept.</td></tr>
               <tr><td><code>editable</code></td><td><code>editable</code></td><td><code>false</code></td><td>Shows the tools of the hovered cell: split side by side, one above the other, remove.</td></tr>
+              <tr><td><code>movable</code></td><td><code>movable</code></td><td><code>false</code></td><td>Cells can be moved: drag one by its handle onto another, and they swap places. The handles: the move tool (edit mode), and any element of a cell's content marked <code>data-cell-handle</code> (a header, say; buttons and fields inside it keep their clicks).</td></tr>
               <tr><td><code>snap</code></td><td><code>snap</code></td><td><code>12</code></td><td>Distance in pixels at which a segment snaps onto the one it lines up with; <code>0</code> turns it off.</td></tr>
               <tr><td><code>min-cell-size</code></td><td><code>minCellSize</code></td><td><code>48</code></td><td>Smallest width or height of a cell, in pixels.</td></tr>
               <tr><td><code>step</code></td><td><code>step</code></td><td><code>1</code></td><td>Keyboard step in percent; <kbd>Shift</kbd> moves ten times more.</td></tr>
@@ -420,6 +425,7 @@ export class Dashboard {
           <table class="api-table">
             <thead><tr><th>Method</th><th>Description</th></tr></thead>
             <tbody>
+              <tr><td><code>swapCells(a, b)</code></td><td>Swaps the places of two cells, each keeping its id and its content: nothing moves in the DOM. Returns <code>false</code> when one is missing.</td></tr>
               <tr><td><code>splitCell(id, axis)</code></td><td>Splits a cell in two: <code>'vertical'</code> side by side, <code>'horizontal'</code> one above the other. Returns the id of the new cell.</td></tr>
               <tr><td><code>removeCell(id)</code></td><td>Removes a cell, its neighbours on one side taking its room. Returns <code>false</code> when no side can (the tool is then hidden).</td></tr>
             </tbody>
@@ -544,7 +550,7 @@ export class Dashboard {
       widget.slot = cell.id;
       widget.dataset.widget = cell.widget ?? '';
       const type = WIDGETS[cell.widget];
-      widget.innerHTML = `<header><span class="material-icons"></span><span class="name"></span><select aria-label="Widget"></select><button type="button" class="max" title="Show alone" aria-label="Show alone"><span class="material-icons">open_in_full</span></button></header><div class="body"></div>`;
+      widget.innerHTML = `<header data-cell-handle><span class="material-icons"></span><span class="name"></span><select aria-label="Widget"></select><button type="button" class="max" title="Show alone" aria-label="Show alone"><span class="material-icons">open_in_full</span></button></header><div class="body"></div>`;
       widget.querySelector('.material-icons').textContent = type?.icon ?? 'add_box';
       widget.querySelector('.name').textContent = title(cell);
       const select = widget.querySelector('select');
@@ -623,6 +629,7 @@ export class Dashboard {
     dashboard.addEventListener('cell-add', event => { sync(); log(`cell-add: ${event.detail.id} (from ${event.detail.from})`); });
     dashboard.addEventListener('cell-remove', event => { sync(); log(`cell-remove: ${event.detail.id}`); });
 
+    document.getElementById('movable').addEventListener('change', event => (dashboard.movable = event.target.checked));
     edit.addEventListener('change', () => {
       dashboard.editable = edit.checked;
       dashboard.classList.toggle('editing', edit.checked);

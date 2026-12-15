@@ -17,6 +17,7 @@ import {
   segments,
   splitCell,
   step,
+  swapCells,
   validate,
 } from './layout';
 
@@ -36,6 +37,7 @@ const icon = (path: string) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 const TOOLS = [
+  { action: 'move', label: 'Drag onto another cell to swap them', icon: icon('M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3') },
   { action: 'vertical', label: 'Split side by side', icon: icon('M5 5h14v14H5zM12 5v14') },
   { action: 'horizontal', label: 'Split one above the other', icon: icon('M5 5h14v14H5zM5 12h14') },
   { action: 'remove', label: 'Remove the cell', icon: icon('M7 7l10 10M17 7L7 17') },
@@ -45,6 +47,10 @@ const TOOLS = [
 const LONG_PRESS = 450;
 /** Pointer travel before a press becomes a drag (px). */
 const DRAG_THRESHOLD = 3;
+/** Pointer travel before a press on a cell's handle starts moving the cell (px): a click stays a click. */
+const MOVE_THRESHOLD = 6;
+/** Pressed inside a handle, these keep their own behaviour: no cell move. */
+const INTERACTIVE = 'button, input, select, textarea, a[href], label, [contenteditable=""], [contenteditable="true"]';
 
 interface Drag {
   pointerId: number;
@@ -60,13 +66,23 @@ interface Drag {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
+/** A cell taken by its handle, to be dropped on another one: they swap. */
+interface CellMove {
+  pointerId: number;
+  source: string;
+  target: string | null;
+  x: number;
+  y: number;
+  active: boolean;
+}
+
 /**
  * `<resizable-grid>`: an area split into cells. Drag a line to resize every cell along it,
  * Alt + drag (or a long press) to move one segment alone; segments that line up snap into one line.
  * Each child goes in the cell named by its `slot` attribute.
  */
 export class ResizableGrid extends HTMLElement {
-  static readonly observedAttributes = ['layout', 'maximized'];
+  static readonly observedAttributes = ['layout', 'maximized', 'movable'];
 
   /** Gives the id of a cell created by a split; by default `cell-1`, `cell-2`… */
   createCellId: ((existing: readonly string[]) => string) | null = null;
@@ -80,6 +96,7 @@ export class ResizableGrid extends HTMLElement {
   #focused: string | null = null;
   #alt = false;
   #drag: Drag | null = null;
+  #cellMove: CellMove | null = null;
   #pulse = false;
   #resizeObserver: ResizeObserver | null = null;
   /** No layout given nor changed yet: the cells follow the children, one column per slot. */
@@ -92,6 +109,8 @@ export class ResizableGrid extends HTMLElement {
     root.innerHTML = `<style>${STYLES}</style><div class="grid" part="grid"><div class="shield"></div></div>`;
     this.#grid = root.querySelector('.grid')!;
     this.#grid.addEventListener('click', event => this.#onToolClick(event));
+    // The move tool, in the shadow, and the handles a content marks with data-cell-handle, in the light DOM.
+    this.addEventListener('pointerdown', event => this.#onCellPointerDown(event));
   }
 
   connectedCallback(): void {
@@ -120,13 +139,18 @@ export class ResizableGrid extends HTMLElement {
     this.#resizeObserver = null;
     this.#childObserver.disconnect();
     this.#endDrag(false);
+    this.#endCellMove(false);
   }
 
   attributeChangedCallback(name: string, previous: string | null, value: string | null): void {
     if (name === 'layout' && value && value !== previous) {
       this.#setLayout(value);
+    } else if (name === 'movable' && value !== previous) {
+      this.#endCellMove(false);
+      this.#render();
     } else if (name === 'maximized' && value !== previous) {
       this.#endDrag(false);
+      this.#endCellMove(false);
       this.#render();
     }
   }
@@ -152,6 +176,18 @@ export class ResizableGrid extends HTMLElement {
 
   set editable(value: boolean) {
     this.toggleAttribute('editable', !!value);
+  }
+
+  /**
+   * Cells can be moved: drag one by its handle (the move tool in edit mode, or any element of its content
+   * marked `data-cell-handle`) onto another, and they swap places.
+   */
+  get movable(): boolean {
+    return this.hasAttribute('movable');
+  }
+
+  set movable(value: boolean) {
+    this.toggleAttribute('movable', !!value);
   }
 
   /**
@@ -212,6 +248,19 @@ export class ResizableGrid extends HTMLElement {
     return newId;
   }
 
+  /** Swaps the places of two cells, each keeping its id and its content; `false` when one is missing. */
+  swapCells(a: string, b: string): boolean {
+    const next = swapCells(this.#cells, a, b);
+    if (!next) {
+      return false;
+    }
+    this.#auto = false;
+    this.#cells = next;
+    this.#render();
+    this.#emitLayout();
+    return true;
+  }
+
   /** Removes a cell, its neighbours on one side taking its room; `false` when none can. */
   removeCell(id: string): boolean {
     const next = removeCell(this.#cells, id);
@@ -270,6 +319,7 @@ export class ResizableGrid extends HTMLElement {
       tools.querySelector<HTMLElement>('[data-action=vertical]')!.hidden = !fits(cell.left, cell.right, size.width);
       tools.querySelector<HTMLElement>('[data-action=horizontal]')!.hidden = !fits(cell.top, cell.bottom, size.height);
       tools.querySelector<HTMLElement>('[data-action=remove]')!.hidden = !canRemoveCell(this.#cells, cell.id);
+      tools.querySelector<HTMLElement>('[data-action=move]')!.hidden = !this.movable || this.#cells.length < 2;
     }
     for (const [id, element] of this.#cellElements) {
       if (!seen.has(id)) {
@@ -471,6 +521,117 @@ export class ResizableGrid extends HTMLElement {
     }
   }
 
+  // ------------------------------------------------------------------ moving a cell
+
+  #onCellPointerDown(event: PointerEvent): void {
+    if (!this.movable || event.button !== 0 || !event.isPrimary || this.#drag || this.#cellMove || this.#maximizedCell()) {
+      return;
+    }
+    const path = event.composedPath();
+    let tool = false;
+    let handle = false;
+    for (const node of path) {
+      if (node === this || !(node instanceof Element)) {
+        break;
+      }
+      tool = node.matches('button[data-action="move"]') && this.#grid.contains(node);
+      handle = tool || node.hasAttribute('data-cell-handle');
+      if (handle || node.matches(INTERACTIVE)) {
+        break;
+      }
+    }
+    // The cell: its element in the shadow (the move tool), or the slot of the child it is in (content).
+    const cell = path.find((node): node is HTMLElement => node instanceof HTMLElement && node.parentElement === this.#grid && node.classList.contains('cell'));
+    const child = path.find((node): node is Element => node instanceof Element && node.parentElement === this);
+    const id = cell?.dataset['id'] ?? child?.getAttribute('slot');
+    if (!handle || !id || !this.#cells.some(c => c.id === id)) {
+      return;
+    }
+    if (tool) {
+      event.preventDefault();
+    }
+    this.#cellMove = { pointerId: event.pointerId, source: id, target: null, x: event.clientX, y: event.clientY, active: false };
+    addEventListener('pointermove', this.#onCellPointerMove);
+    addEventListener('pointerup', this.#onCellPointerUp);
+    addEventListener('pointercancel', this.#onCellPointerCancel);
+  }
+
+  readonly #onCellPointerMove = (event: PointerEvent): void => {
+    const move = this.#cellMove;
+    if (!move || event.pointerId !== move.pointerId) {
+      return;
+    }
+    if (!move.active) {
+      if (Math.hypot(event.clientX - move.x, event.clientY - move.y) < MOVE_THRESHOLD) {
+        return;
+      }
+      move.active = true;
+      getSelection()?.removeAllRanges();
+      this.#grid.classList.add('moving');
+    }
+    event.preventDefault();
+    const target = this.#cellAt(event.clientX, event.clientY);
+    move.target = target !== move.source ? target : null;
+    this.#renderCellMove();
+  };
+
+  readonly #onCellPointerUp = (event: PointerEvent): void => {
+    if (this.#cellMove && event.pointerId === this.#cellMove.pointerId) {
+      this.#endCellMove(true);
+    }
+  };
+
+  readonly #onCellPointerCancel = (event: PointerEvent): void => {
+    if (this.#cellMove && event.pointerId === this.#cellMove.pointerId) {
+      this.#endCellMove(false);
+    }
+  };
+
+  #endCellMove(commit: boolean): void {
+    const move = this.#cellMove;
+    if (!move) {
+      return;
+    }
+    this.#cellMove = null;
+    removeEventListener('pointermove', this.#onCellPointerMove);
+    removeEventListener('pointerup', this.#onCellPointerUp);
+    removeEventListener('pointercancel', this.#onCellPointerCancel);
+    if (!move.active) {
+      return;
+    }
+    // The click that ends the drag is not a click on what lies under the pointer.
+    const swallow = (event: Event) => {
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => removeEventListener('click', swallow, { capture: true }));
+    this.#grid.classList.remove('moving');
+    this.#renderCellMove();
+    if (commit && move.target) {
+      this.swapCells(move.source, move.target);
+    }
+  }
+
+  /** The cell under a point of the page, from the layout: the content does not matter. */
+  #cellAt(x: number, y: number): string | null {
+    const rect = this.#grid.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      return null;
+    }
+    const px = ((x - rect.left) / rect.width) * 100;
+    const py = ((y - rect.top) / rect.height) * 100;
+    return this.#cells.find(c => px >= c.left && px < c.right && py >= c.top && py < c.bottom)?.id ?? null;
+  }
+
+  #renderCellMove(): void {
+    const move = this.#cellMove;
+    for (const [id, element] of this.#cellElements) {
+      element.classList.toggle('move-source', !!move?.active && id === move.source);
+      element.classList.toggle('move-target', !!move?.active && id === move.target);
+    }
+  }
+
   // ------------------------------------------------------------------ keyboard
 
   #onKeyDown(event: KeyboardEvent, handle: HTMLElement): void {
@@ -499,6 +660,11 @@ export class ResizableGrid extends HTMLElement {
   }
 
   readonly #onWindowKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && event.type === 'keydown' && this.#cellMove) {
+      this.#endCellMove(false);
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Alt' && this.#alt !== (event.type === 'keydown')) {
       this.#alt = event.type === 'keydown';
       if (this.#hovered || this.#focused) {
@@ -537,6 +703,9 @@ export class ResizableGrid extends HTMLElement {
       return;
     }
     const action = button.dataset['action'];
+    if (action === 'move') {
+      return;
+    }
     if (action === 'remove') {
       this.removeCell(id);
     } else {

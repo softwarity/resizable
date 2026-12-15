@@ -234,6 +234,36 @@ export const STYLES = `
   display: block;
 }
 
+.moving .shield {
+  display: block;
+  cursor: grabbing;
+}
+
+.moving .tools {
+  display: none !important;
+}
+
+.tools button[data-action="move"] {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Moving a cell: where it comes from, and the cell it swaps with. */
+.cell.move-source {
+  opacity: 0.45;
+}
+
+.cell.move-target::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 2px solid var(--_active);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--_active) 14%, transparent);
+  pointer-events: none;
+}
+
 .dragging.vertical .shield {
   cursor: col-resize;
 }

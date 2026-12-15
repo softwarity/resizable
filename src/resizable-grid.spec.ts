@@ -196,4 +196,80 @@ describe('resizable-grid', () => {
     grid.layout = { cells: LAYOUT.cells.map(c => (c.id === 'd' ? { ...c, id: 'nope' } : c)) };
     expect(grid.shadowRoot!.querySelectorAll('.cell.behind').length).toBe(3);
   });
+
+  describe('moving cells', () => {
+    // A: 0-600 x 0-250, B: 600-1000 x 0-250, C: 0-300 x 250-500, D: 300-1000 x 250-500.
+    const movable = () => {
+      const grid = mount(`<resizable-grid movable>
+        <section slot="a"><h3 data-cell-handle>A <button>menu</button></h3></section>
+        <section slot="b"><h3 data-cell-handle>B</h3></section>
+        <section slot="c"></section><section slot="d"></section>
+      </resizable-grid>`);
+      grid.layout = LAYOUT;
+      const events: string[] = [];
+      grid.addEventListener('layout-change', () => events.push('layout-change'));
+      return { grid, events, title: (id: string) => grid.querySelector<HTMLElement>(`[slot="${id}"] h3`)! };
+    };
+    const tool = (grid: ResizableGrid, id: string) => grid.shadowRoot!.querySelector<HTMLElement>(`.cell[data-id="${id}"] [data-action="move"]`)!;
+    const classes = (grid: ResizableGrid, name: string) => [...grid.shadowRoot!.querySelectorAll<HTMLElement>(`.cell.${name}`)].map(c => c.dataset['id']);
+
+    it('swaps two cells with swapCells, each keeping its content', () => {
+      const { grid, events } = movable();
+      const content = grid.querySelector('[slot="a"]');
+      expect(grid.swapCells('a', 'd')).toBe(true);
+      expect(edges(grid)).toEqual(['a:30,50,100,100', 'b:60,0,100,50', 'c:0,50,30,100', 'd:0,0,60,50']);
+      expect(grid.layout.cells[0].widget).toBe('chart');
+      expect(grid.querySelector('[slot="a"]')).toBe(content);
+      expect(events).toEqual(['layout-change']);
+      expect(grid.swapCells('a', 'nope')).toBe(false);
+    });
+
+    it('drags a cell by a handle of its content onto another: they swap', () => {
+      const { grid, events, title } = movable();
+      pointer(title('a'), 'pointerdown', 100, 20);
+      pointer(title('a'), 'pointermove', 110, 30);
+      expect(classes(grid, 'move-source')).toEqual(['a']);
+      pointer(title('a'), 'pointermove', 800, 100);
+      expect(classes(grid, 'move-target')).toEqual(['b']);
+      pointer(title('a'), 'pointerup', 800, 100);
+      expect(edges(grid).slice(0, 2)).toEqual(['a:60,0,100,50', 'b:0,0,60,50']);
+      expect(events).toEqual(['layout-change']);
+      expect(classes(grid, 'move-source')).toEqual([]);
+      expect(classes(grid, 'move-target')).toEqual([]);
+    });
+
+    it('drags a cell by its move tool, and keeps it in place when dropped on itself or with Escape', () => {
+      const { grid, events } = movable();
+      grid.editable = true;
+      pointer(tool(grid, 'c'), 'pointerdown', 150, 400);
+      pointer(tool(grid, 'c'), 'pointermove', 500, 400);
+      expect(classes(grid, 'move-target')).toEqual(['d']);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      pointer(tool(grid, 'c'), 'pointerup', 500, 400);
+      pointer(tool(grid, 'c'), 'pointerdown', 150, 400);
+      pointer(tool(grid, 'c'), 'pointermove', 200, 450);
+      pointer(tool(grid, 'c'), 'pointerup', 200, 450);
+      expect(edges(grid)).toEqual(LAYOUT.cells.map(c => `${c.id}:${c.left},${c.top},${c.right},${c.bottom}`));
+      expect(events).toEqual([]);
+    });
+
+    it('moves nothing unless movable, nor from a button inside a handle, nor on a mere click', () => {
+      const { grid, events, title } = movable();
+      expect(tool(grid, 'a').hidden).toBe(false);
+      grid.movable = false;
+      expect(tool(grid, 'a').hidden).toBe(true);
+      const drag = (from: HTMLElement) => {
+        pointer(from, 'pointerdown', 100, 20);
+        pointer(from, 'pointermove', 800, 100);
+        pointer(from, 'pointerup', 800, 100);
+      };
+      drag(title('a'));
+      grid.movable = true;
+      drag(title('a').querySelector('button')!);
+      pointer(title('a'), 'pointerdown', 100, 20);
+      pointer(title('a'), 'pointerup', 102, 21);
+      expect(events).toEqual([]);
+      expect(classes(grid, 'move-source')).toEqual([]);
+    });
+  });
 });

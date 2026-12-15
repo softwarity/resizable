@@ -275,6 +275,20 @@ export function removeCell(cells: readonly ResizableCell[], id: string): Resizab
   return copy.filter(c => c !== cell);
 }
 
+/**
+ * Swaps the places of two cells: each takes the rectangle of the other, keeping its id and its other
+ * properties. Always a valid layout; `null` when one of them is missing, or both are the same.
+ */
+export function swapCells(cells: readonly ResizableCell[], a: string, b: string): ResizableCell[] | null {
+  const first = cells.find(c => c.id === a);
+  const second = cells.find(c => c.id === b);
+  if (!first || !second || first === second) {
+    return null;
+  }
+  const place = ({ left, top, right, bottom }: ResizableCell) => ({ left, top, right, bottom });
+  return cells.map(c => (c === first ? { ...c, ...place(second) } : c === second ? { ...c, ...place(first) } : { ...c }));
+}
+
 /** Equal columns, one per id. */
 export function columns(ids: readonly string[]): ResizableCell[] {
   return ids.map((id, i) => ({

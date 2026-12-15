@@ -11,6 +11,7 @@ import {
   segments,
   splitCell,
   step,
+  swapCells,
   validate,
 } from './layout';
 
@@ -134,6 +135,15 @@ describe('editing', () => {
     expect(removeCell(cells, 'M')).toBeNull();
     expect(canRemoveCell(cells, 'N')).toBe(true);
     expect(canRemoveCell([cell('A', 0, 0, 100, 100)], 'A')).toBe(false);
+  });
+
+  it('swaps two cells: each takes the place of the other, keeping its id and its properties', () => {
+    const cells = [{ ...cell('A', 0, 0, 60, 100), widget: 'chart' }, cell('B', 60, 0, 100, 50), cell('C', 60, 50, 100, 100)];
+    const swapped = swapCells(cells, 'A', 'C')!;
+    expect(swapped).toEqual([{ ...cell('A', 60, 50, 100, 100), widget: 'chart' }, cell('B', 60, 0, 100, 50), cell('C', 0, 0, 60, 100)]);
+    expect(validate({ cells: swapped })).toHaveLength(3);
+    expect(swapCells(cells, 'A', 'A')).toBeNull();
+    expect(swapCells(cells, 'A', 'Z')).toBeNull();
   });
 });
 

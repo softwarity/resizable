@@ -29,6 +29,7 @@ A Web Component that splits an area into resizable cells, for dashboards and edi
 - **Snap**: bring a segment close to the one it meets end to end; it lines up and they become one line again.
 - **Keyboard**: Tab to a line, arrows to move it (Shift: by 10), Alt + arrows for the segment alone, Home / End to its bounds.
 - **Edit mode** (`editable`): the hovered cell shows its tools, to split it side by side or one above the other, or to remove it.
+- **Move a cell** (`movable`): drag a cell by its handle onto another, and they swap places, each keeping its content. The handles: the move tool in edit mode, and any element of the content marked `data-cell-handle` (a widget's header). Escape cancels.
 - **One cell alone** (`maximized`): a cell over the whole grid, the others hidden in place. Nothing moves in the DOM, so an iframe does not reload and a widget keeps its state.
 
 A segment is the smallest piece of a line that can move alone: every cell touching it, on either side, lies along it. Where a perpendicular line meets it from one side only (a T), the cells overlap the junction, and the line moves as a whole.
@@ -132,6 +133,7 @@ export class Dashboard {
 |-----------|----------|---------|-------------|
 | `layout` | `layout` | equal columns | The cells, their edges in percent: JSON in the attribute, an object in the property. Reading the property gives a copy; setting it loads a layout |
 | `editable` | `editable` | `false` | Shows the tools of the hovered cell: split, remove |
+| `movable` | `movable` | `false` | Cells can be moved: drag one by its handle (the move tool, or content marked `data-cell-handle`) onto another, and they swap |
 | `snap` | `snap` | `12` | Distance in pixels at which a segment snaps onto the one it lines up with; `0` turns it off |
 | `min-cell-size` | `minCellSize` | `48` | Smallest width or height of a cell, in pixels |
 | `step` | `step` | `1` | Keyboard step in percent; Shift moves ten times more |
@@ -142,6 +144,7 @@ export class Dashboard {
 
 | Method | Description |
 |--------|-------------|
+| `swapCells(a, b)` | Swaps the places of two cells, each keeping its id and its content (nothing moves in the DOM). `false` when one is missing |
 | `splitCell(id, axis)` | Splits a cell in two: `'vertical'` side by side, `'horizontal'` one above the other. Returns the id of the new cell |
 | `removeCell(id)` | Removes a cell, its neighbours on one side taking its room. Returns `false` when no side can (its tool is then hidden) |
 
