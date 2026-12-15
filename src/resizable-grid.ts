@@ -74,6 +74,10 @@ interface CellMove {
   x: number;
   y: number;
   active: boolean;
+  /** Follows the pointer, the size of the cell, held where it was taken. */
+  ghost: HTMLDivElement | null;
+  offsetX: number;
+  offsetY: number;
 }
 
 /**
@@ -550,7 +554,7 @@ export class ResizableGrid extends HTMLElement {
     if (tool) {
       event.preventDefault();
     }
-    this.#cellMove = { pointerId: event.pointerId, source: id, target: null, x: event.clientX, y: event.clientY, active: false };
+    this.#cellMove = { pointerId: event.pointerId, source: id, target: null, x: event.clientX, y: event.clientY, active: false, ghost: null, offsetX: 0, offsetY: 0 };
     addEventListener('pointermove', this.#onCellPointerMove);
     addEventListener('pointerup', this.#onCellPointerUp);
     addEventListener('pointercancel', this.#onCellPointerCancel);
@@ -568,8 +572,10 @@ export class ResizableGrid extends HTMLElement {
       move.active = true;
       getSelection()?.removeAllRanges();
       this.#grid.classList.add('moving');
+      move.ghost = this.#createGhost(move);
     }
     event.preventDefault();
+    this.#placeGhost(move, event.clientX, event.clientY);
     const target = this.#cellAt(event.clientX, event.clientY);
     move.target = target !== move.source ? target : null;
     this.#renderCellMove();
@@ -607,9 +613,30 @@ export class ResizableGrid extends HTMLElement {
     addEventListener('click', swallow, { capture: true, once: true });
     setTimeout(() => removeEventListener('click', swallow, { capture: true }));
     this.#grid.classList.remove('moving');
+    move.ghost?.remove();
     this.#renderCellMove();
     if (commit && move.target) {
       this.swapCells(move.source, move.target);
+    }
+  }
+
+  /** A frame the size of the moved cell, held where the pointer took it. */
+  #createGhost(move: CellMove): HTMLDivElement {
+    const rect = this.#cellElements.get(move.source)!.getBoundingClientRect();
+    move.offsetX = move.x - rect.left;
+    move.offsetY = move.y - rect.top;
+    const ghost = document.createElement('div');
+    ghost.className = 'move-ghost';
+    ghost.setAttribute('part', 'move-ghost');
+    Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+    this.#grid.append(ghost);
+    return ghost;
+  }
+
+  #placeGhost(move: CellMove, x: number, y: number): void {
+    if (move.ghost) {
+      const grid = this.#grid.getBoundingClientRect();
+      move.ghost.style.translate = `${x - grid.left - move.offsetX}px ${y - grid.top - move.offsetY}px`;
     }
   }
 

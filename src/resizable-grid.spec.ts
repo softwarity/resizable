@@ -231,7 +231,11 @@ describe('resizable-grid', () => {
       expect(classes(grid, 'move-source')).toEqual(['a']);
       pointer(title('a'), 'pointermove', 800, 100);
       expect(classes(grid, 'move-target')).toEqual(['b']);
+      // A ghost follows the pointer, held where the cell was taken.
+      const ghost = grid.shadowRoot!.querySelector<HTMLElement>('.move-ghost')!;
+      expect(ghost.style.translate).toBe('700px 80px');
       pointer(title('a'), 'pointerup', 800, 100);
+      expect(grid.shadowRoot!.querySelector('.move-ghost')).toBeNull();
       expect(edges(grid).slice(0, 2)).toEqual(['a:60,0,100,50', 'b:0,0,60,50']);
       expect(events).toEqual(['layout-change']);
       expect(classes(grid, 'move-source')).toEqual([]);

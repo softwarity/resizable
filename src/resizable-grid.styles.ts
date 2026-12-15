@@ -249,6 +249,19 @@ export const STYLES = `
 }
 
 /* Moving a cell: where it comes from, and the cell it swaps with. */
+.move-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  border: 2px solid var(--_active);
+  border-radius: var(--resizable-cell-radius, 0);
+  background: var(--resizable-ghost-background, color-mix(in srgb, var(--_active) 18%, transparent));
+  box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
+  pointer-events: none;
+}
+
 .cell.move-source {
   opacity: 0.45;
 }
