@@ -2,6 +2,10 @@
 
 ## NEXT RELEASE
 
+---
+
+## 1.2.1
+
 ### Features
 
 - **Moving a cell shows it**: a frame the size of the cell follows the pointer, held where the cell was taken (`::part(move-ghost)`, `--resizable-ghost-background`).
