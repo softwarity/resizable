@@ -29,6 +29,7 @@ A Web Component that splits an area into resizable cells, for dashboards and edi
 - **Snap**: bring a segment close to the one it meets end to end; it lines up and they become one line again.
 - **Keyboard**: Tab to a line, arrows to move it (Shift: by 10), Alt + arrows for the segment alone, Home / End to its bounds.
 - **Edit mode** (`editable`): the hovered cell shows its tools, to split it side by side or one above the other, or to remove it.
+- **One cell alone** (`maximized`): a cell over the whole grid, the others hidden in place. Nothing moves in the DOM, so an iframe does not reload and a widget keeps its state.
 
 A segment is the smallest piece of a line that can move alone: every cell touching it, on either side, lies along it. Where a perpendicular line meets it from one side only (a T), the cells overlap the junction, and the line moves as a whole.
 
@@ -134,6 +135,7 @@ export class Dashboard {
 | `snap` | `snap` | `12` | Distance in pixels at which a segment snaps onto the one it lines up with; `0` turns it off |
 | `min-cell-size` | `minCellSize` | `48` | Smallest width or height of a cell, in pixels |
 | `step` | `step` | `1` | Keyboard step in percent; Shift moves ten times more |
+| `maximized` | `maximized` | `null` | Id of a cell shown alone, over the whole grid; the lines do not move meanwhile. Not part of the layout |
 | | `createCellId` | `cell-N` | Function giving the id of a cell created by a split |
 
 ### Methods

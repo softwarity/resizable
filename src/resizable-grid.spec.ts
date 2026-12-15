@@ -152,4 +152,48 @@ describe('resizable-grid', () => {
     await new Promise(resolve => setTimeout(resolve));
     expect(cell(id).classList.contains('empty')).toBe(false);
   });
+
+  it('shows one cell alone with maximized, moving nothing in the DOM', () => {
+    const grid = mount(`<resizable-grid editable><section slot="a"></section><div slot="b"></div></resizable-grid>`);
+    grid.layout = LAYOUT;
+    const content = grid.querySelector('section')!;
+    const cell = (id: string) => grid.shadowRoot!.querySelector<HTMLElement>(`.cell[data-id="${id}"]`)!;
+    const inner = grid.shadowRoot!.querySelector('.grid')!;
+    const before = cell('a').style.width;
+
+    grid.maximized = 'a';
+    expect(grid.getAttribute('maximized')).toBe('a');
+    expect(cell('a').classList.contains('maximized')).toBe(true);
+    expect(cell('a').style.left).toBe('0px');
+    expect(cell('a').style.width).toBe('calc(100% - 0 * var(--_half))');
+    expect(['b', 'c', 'd'].every(id => cell(id).classList.contains('behind'))).toBe(true);
+    expect(inner.classList.contains('has-maximized')).toBe(true);
+    // The content stays where it was: an iframe is not reloaded.
+    expect(content.parentElement).toBe(grid);
+    expect(content.slot).toBe('a');
+    // The layout is untouched, and the lines do not move while a cell is maximized.
+    expect(edges(grid)).toEqual(['a:0,0,60,50', 'b:60,0,100,50', 'c:0,50,30,100', 'd:30,50,100,100']);
+    const top = handle(grid, 'vertical:a|b');
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    pointer(top, 'pointerdown', 600, 100);
+    pointer(top, 'pointermove', 400, 100);
+    pointer(top, 'pointerup', 400, 100);
+    expect(grid.layout.cells[0].right).toBe(60);
+
+    grid.maximized = null;
+    expect(grid.hasAttribute('maximized')).toBe(false);
+    expect(cell('a').style.width).toBe(before);
+    expect(cell('b').classList.contains('behind')).toBe(false);
+    expect(inner.classList.contains('has-maximized')).toBe(false);
+  });
+
+  it('shows the grid as usual when maximized names no cell', () => {
+    const grid = mount('<resizable-grid maximized="nope"></resizable-grid>');
+    grid.layout = LAYOUT;
+    expect(grid.maximized).toBe('nope');
+    expect(grid.shadowRoot!.querySelectorAll('.cell.behind').length).toBe(0);
+    // It applies as soon as a cell takes that id.
+    grid.layout = { cells: LAYOUT.cells.map(c => (c.id === 'd' ? { ...c, id: 'nope' } : c)) };
+    expect(grid.shadowRoot!.querySelectorAll('.cell.behind').length).toBe(3);
+  });
 });

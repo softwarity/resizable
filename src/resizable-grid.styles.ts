@@ -106,6 +106,17 @@ export const STYLES = `
   height: 18px;
 }
 
+/* One cell over the whole grid: the others stay where they are, hidden, so nothing reloads. */
+.cell.behind {
+  visibility: hidden;
+}
+
+.has-maximized .handle,
+.has-maximized .joint,
+:host([editable]) .grid.has-maximized .cell .tools {
+  display: none;
+}
+
 /* Handles: a thin line along the gutter, a grip in the middle of each segment. */
 .handle {
   position: absolute;

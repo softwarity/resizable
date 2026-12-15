@@ -150,6 +150,14 @@
     }
     .editing .widget:hover header select, .editing .widget header select:focus { display: block; }
     .widget header select:hover { border-color: var(--border-color); }
+    .widget header .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .widget header .max {
+      all: unset; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: 4px; border-radius: 4px;
+      color: var(--text-muted); cursor: pointer;
+    }
+    .widget header .max:hover { color: var(--text-primary); background: var(--bg-secondary); }
+    .widget header .max:focus-visible { outline: 2px solid var(--accent-blue); }
+    .widget header .max .material-icons { font-size: 16px; color: inherit; }
     .widget .body { flex: 1; min-height: 0; padding: 12px; overflow: auto; position: relative; }
 
     .kpi { display: flex; flex-direction: column; justify-content: center; height: 100%; }
@@ -401,6 +409,7 @@ export class Dashboard {
               <tr><td><code>snap</code></td><td><code>snap</code></td><td><code>12</code></td><td>Distance in pixels at which a segment snaps onto the one it lines up with; <code>0</code> turns it off.</td></tr>
               <tr><td><code>min-cell-size</code></td><td><code>minCellSize</code></td><td><code>48</code></td><td>Smallest width or height of a cell, in pixels.</td></tr>
               <tr><td><code>step</code></td><td><code>step</code></td><td><code>1</code></td><td>Keyboard step in percent; <kbd>Shift</kbd> moves ten times more.</td></tr>
+              <tr><td><code>maximized</code></td><td><code>maximized</code></td><td><code>null</code></td><td>Id of a cell shown alone, over the whole grid. The other cells stay in place, hidden: nothing moves in the DOM, so an iframe does not reload. The lines do not move meanwhile. Not part of the layout.</td></tr>
               <tr><td></td><td><code>createCellId</code></td><td><code>cell-N</code></td><td>Function giving the id of a cell created by a split.</td></tr>
             </tbody>
           </table>
@@ -535,12 +544,13 @@ export class Dashboard {
       widget.slot = cell.id;
       widget.dataset.widget = cell.widget ?? '';
       const type = WIDGETS[cell.widget];
-      widget.innerHTML = `<header><span class="material-icons"></span><span class="name"></span><select aria-label="Widget"></select></header><div class="body"></div>`;
+      widget.innerHTML = `<header><span class="material-icons"></span><span class="name"></span><select aria-label="Widget"></select><button type="button" class="max" title="Show alone" aria-label="Show alone"><span class="material-icons">open_in_full</span></button></header><div class="body"></div>`;
       widget.querySelector('.material-icons').textContent = type?.icon ?? 'add_box';
       widget.querySelector('.name').textContent = title(cell);
       const select = widget.querySelector('select');
       select.innerHTML = `<option value="">Change…</option>` + Object.entries(WIDGETS).map(([k, w]) => `<option value="${k}">${w.label}</option>`).join('');
       select.addEventListener('change', () => select.value && setWidget(cell.id, select.value));
+      widget.querySelector('.max').addEventListener('click', () => maximize(dashboard.maximized === cell.id ? null : cell.id));
       const body = widget.querySelector('.body');
       if (type) {
         type.render(body, cell);
@@ -570,6 +580,19 @@ export class Dashboard {
       }
       showJson(layout);
     }
+
+    /** One cell over the whole grid, or all of them: the widgets stay in place, the iframe does not reload. */
+    function maximize(id) {
+      dashboard.maximized = id;
+      for (const child of dashboard.children) {
+        const alone = child.slot === id;
+        const button = child.querySelector('.max');
+        button.querySelector('.material-icons').textContent = alone ? 'close_fullscreen' : 'open_in_full';
+        button.title = button.ariaLabel = alone ? 'Show all the cells' : 'Show alone';
+      }
+      log(id ? `maximized: ${id}` : 'maximized: none');
+    }
+    addEventListener('keydown', event => event.key === 'Escape' && dashboard.maximized && maximize(null));
 
     function setWidget(id, widget) {
       const layout = dashboard.layout;

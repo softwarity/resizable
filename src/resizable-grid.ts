@@ -66,7 +66,7 @@ interface Drag {
  * Each child goes in the cell named by its `slot` attribute.
  */
 export class ResizableGrid extends HTMLElement {
-  static readonly observedAttributes = ['layout'];
+  static readonly observedAttributes = ['layout', 'maximized'];
 
   /** Gives the id of a cell created by a split; by default `cell-1`, `cell-2`… */
   createCellId: ((existing: readonly string[]) => string) | null = null;
@@ -125,6 +125,9 @@ export class ResizableGrid extends HTMLElement {
   attributeChangedCallback(name: string, previous: string | null, value: string | null): void {
     if (name === 'layout' && value && value !== previous) {
       this.#setLayout(value);
+    } else if (name === 'maximized' && value !== previous) {
+      this.#endDrag(false);
+      this.#render();
     }
   }
 
@@ -149,6 +152,23 @@ export class ResizableGrid extends HTMLElement {
 
   set editable(value: boolean) {
     this.toggleAttribute('editable', !!value);
+  }
+
+  /**
+   * Id of the cell shown alone, over the whole grid; `null` shows them all. The other cells stay
+   * in place, hidden: nothing moves in the DOM, so an iframe does not reload and a widget keeps its state.
+   * An id that names no cell shows the grid as usual.
+   */
+  get maximized(): string | null {
+    return this.getAttribute('maximized') || null;
+  }
+
+  set maximized(id: string | null) {
+    if (id) {
+      this.setAttribute('maximized', id);
+    } else {
+      this.removeAttribute('maximized');
+    }
   }
 
   /** Distance, in pixels, at which a segment snaps onto the one it lines up with; 0 turns it off. Default 12. */
@@ -212,7 +232,9 @@ export class ResizableGrid extends HTMLElement {
   #render(): void {
     const all = (this.#segments = segments(this.#cells));
     const size = this.#size();
-    this.#renderCells(size);
+    const maximized = this.#maximizedCell();
+    this.#grid.classList.toggle('has-maximized', !!maximized);
+    this.#renderCells(size, maximized);
     const active = this.#active(all);
     const activeKeys = new Set(active.map(s => s.key));
     const seen = new Set<string>();
@@ -231,14 +253,17 @@ export class ResizableGrid extends HTMLElement {
     this.#renderJoints(active);
   }
 
-  #renderCells(size: { width: number; height: number }): void {
+  #renderCells(size: { width: number; height: number }, maximized: string | null): void {
     const seen = new Set<string>();
     for (const cell of this.#cells) {
       seen.add(cell.id);
       const element = this.#cellElements.get(cell.id) ?? this.#createCell(cell.id);
-      const x = span(cell.left, cell.right);
-      const y = span(cell.top, cell.bottom);
+      const alone = cell.id === maximized;
+      const x = alone ? span(0, 100) : span(cell.left, cell.right);
+      const y = alone ? span(0, 100) : span(cell.top, cell.bottom);
       Object.assign(element.style, { left: x.start, width: x.size, top: y.start, height: y.size });
+      element.classList.toggle('maximized', alone);
+      element.classList.toggle('behind', !!maximized && !alone);
       const tools = element.querySelector('.tools')!;
       const min = this.minCellSize;
       const fits = (from: number, to: number, total: number) => !total || ((to - from) / 100) * total >= 2 * min;
@@ -329,6 +354,12 @@ export class ResizableGrid extends HTMLElement {
     }
   }
 
+  /** The id of the cell shown alone, when it names one of the cells. */
+  #maximizedCell(): string | null {
+    const id = this.maximized;
+    return id && this.#cells.some(cell => cell.id === id) ? id : null;
+  }
+
   /** The segments shown as active: the one dragged, hovered or focused, with its line unless Alt is held. */
   #active(all: Segment[]): Segment[] {
     if (this.#drag) {
@@ -345,7 +376,7 @@ export class ResizableGrid extends HTMLElement {
   // ------------------------------------------------------------------ pointer
 
   #onPointerDown(event: PointerEvent, handle: HTMLElement): void {
-    if (event.button !== 0 || !event.isPrimary || this.#drag) {
+    if (event.button !== 0 || !event.isPrimary || this.#drag || this.#maximizedCell()) {
       return;
     }
     const segment = this.#segments.find(s => s.key === handle.dataset['key']);
@@ -444,7 +475,7 @@ export class ResizableGrid extends HTMLElement {
 
   #onKeyDown(event: KeyboardEvent, handle: HTMLElement): void {
     const segment = this.#segments.find(s => s.key === handle.dataset['key']);
-    if (!segment || this.#drag) {
+    if (!segment || this.#drag || this.#maximizedCell()) {
       return;
     }
     const keys: Record<string, number> = segment.axis === 'vertical'
