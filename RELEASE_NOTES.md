@@ -2,6 +2,10 @@
 
 ## NEXT RELEASE
 
+---
+
+## 1.2.3
+
 ### Fixes
 
 - **The package carries its own version again**: the previous release was published with the number of the one before in its file header.
