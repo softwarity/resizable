@@ -25,7 +25,13 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      # The number is only known once the release is approved: the build writes
+      # a placeholder wherever it embeds the version, for the release job.
+      - name: Build, under a placeholder version
+        run: |
+          npm pkg set version=0.0.0-unreleased
+          npm run build
+          grep -rqF 0.0.0-unreleased dist || { echo "::error::dist does not embed the version of package.json"; exit 1; }
       # What the release job publishes, once approved.
       - name: Pack
         run: mkdir -p "$RUNNER_TEMP/pack" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
@@ -190,6 +196,7 @@ jobs:
           tar -xzf ./*.tgz
           cd package
           npm pkg set version="$VERSION"
+          grep -rlF 0.0.0-unreleased . | xargs sed -i "s/0\.0\.0-unreleased/$VERSION/g"
           npm publish --provenance --access public --ignore-scripts
       - name: Create the GitHub Release
         env:
